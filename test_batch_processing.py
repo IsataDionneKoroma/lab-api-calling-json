@@ -107,3 +107,86 @@ Path("outputs/batch_failure_results.json").write_text(
     json.dumps(failure_summary, indent=2),
     encoding="utf-8"
 )
+
+
+from tempfile import TemporaryDirectory
+from batch_processing import BatchLoadError
+
+
+print("\nTesting batch file error handling:")
+
+
+def check_batch_error(file_path, expected_error):
+    try:
+        load_batch(file_path)
+
+    except BatchLoadError as error:
+        assert error.error_type == expected_error
+        assert str(error)
+
+        print(f"PASS: {expected_error}")
+        print(f"  {error}")
+
+    else:
+        raise AssertionError(
+            f"FAIL: Expected {expected_error}"
+        )
+
+
+with TemporaryDirectory() as directory:
+    temporary_dir = Path(directory)
+
+    # Test 1: Malformed batch JSON
+    malformed = temporary_dir / "malformed.json"
+    malformed.write_text('[{"name": "Product"}', encoding="utf-8")
+
+    check_batch_error(malformed, "json_syntax")
+
+
+    # Test 2: JSON object instead of array
+    non_array = temporary_dir / "non_array.json"
+    non_array.write_text('{"name": "Product"}', encoding="utf-8")
+
+    check_batch_error(non_array, "invalid_batch_structure")
+
+
+    # Test 3: Missing batch file
+    check_batch_error(
+        temporary_dir / "missing.json",
+        "file_not_found"
+    )
+
+
+    # Test 4: Invalid file encoding
+    invalid_encoding = temporary_dir / "encoding.json"
+    invalid_encoding.write_bytes(b"\xff\xfe")
+
+    check_batch_error(invalid_encoding, "file_read_error")
+
+
+    # Test 5: Directory instead of file
+    check_batch_error(temporary_dir, "file_read_error")
+
+
+    # Test 6: Empty JSON array
+    empty_batch = temporary_dir / "empty.json"
+    empty_batch.write_text("[]", encoding="utf-8")
+
+    payloads = load_batch(empty_batch)
+
+    assert payloads == []
+
+    empty_client = Mock()
+    summary = process_batch(payloads, empty_client)
+
+    assert summary["total"] == 0
+    assert summary["successful"] == 0
+    assert summary["failed"] == 0
+    assert summary["results"] == []
+
+    empty_client.chat.completions.create.assert_not_called()
+
+    print("PASS: Empty batch handled without API calls")
+
+
+print("\nAll batch file error tests passed.")

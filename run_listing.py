@@ -7,12 +7,19 @@ from validate_json import load_and_validate_json
 from generate_listing import create_client, generate_product_listing
 
 
-def main(file_path):
-    product = load_and_validate_json(file_path)
+def main(file_path, output_file=None):
+    validation_result = load_and_validate_json(file_path)
 
-    if product is None:
+    if not validation_result["success"]:
+        print(f"Error type: {validation_result['error_type']}")
+
+        for issue in validation_result["errors"]:
+            print(f"- {issue['field']}: {issue['message']}")
+
         print("Request rejected before API call.")
         return 1
+
+    product = validation_result["data"]
 
     print("Input validation successful.")
     print("Sending validated data to OpenAI...")
@@ -26,6 +33,7 @@ def main(file_path):
 
         for issue in error.errors():
             field = ".".join(str(item) for item in issue["loc"])
+
             print(f"- {field}: {issue['msg']}")
 
             if field == "description":
@@ -49,10 +57,16 @@ def main(file_path):
     result = listing.model_dump_json(indent=2)
     print(result)
 
-    output_dir = Path(__file__).resolve().parent / "outputs"
-    output_dir.mkdir(exist_ok=True)
+    if output_file is None:
+        output_file = (
+            Path(__file__).resolve().parent
+            / "outputs"
+            / "live_listing.json"
+        )
+    else:
+        output_file = Path(output_file)
 
-    output_file = output_dir / "live_listing.json"
+    output_file.parent.mkdir(parents=True, exist_ok=True)
     output_file.write_text(result, encoding="utf-8")
 
     print(f"\nListing saved to: {output_file}")

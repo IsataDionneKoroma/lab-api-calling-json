@@ -75,3 +75,31 @@ for test_name, data in invalid_listings.items():
         print(error.errors()[0]["msg"])
     else:
         raise AssertionError(f"FAIL: {test_name}")
+
+
+print("\nTesting input field length boundaries:")
+
+field_limits = {
+    "name": 100,
+    "category": 100,
+    "article_type": 100,
+    "colour": 50,
+    "additional_info": 1000
+}
+
+for field, limit in field_limits.items():
+    ProductRequest.model_validate(
+        {**valid_data, field: "A" * limit}
+    )
+    print(f"PASS: {field} accepts {limit} characters")
+
+    try:
+        ProductRequest.model_validate(
+            {**valid_data, field: "A" * (limit + 1)}
+        )
+    except ValidationError as error:
+        assert error.errors()[0]["type"] == "string_too_long"
+        assert error.errors()[0]["loc"] == (field,)
+        print(f"PASS: {field} rejects {limit + 1} characters")
+    else:
+        raise AssertionError(f"FAIL: {field} length limit")

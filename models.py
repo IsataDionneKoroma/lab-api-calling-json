@@ -11,11 +11,13 @@ class ProductRequest(BaseModel):
 
     name: str = Field(min_length=1, max_length=100)
     price: float = Field(gt=0)
-    category: str = Field(min_length=1)
-    article_type: str = Field(min_length=1)
-    colour: str = Field(min_length=1)
-    additional_info: str | None = None
-
+    category: str = Field(min_length=1, max_length=100)
+    article_type: str = Field(min_length=1, max_length=100)
+    colour: str = Field(min_length=1, max_length=50)
+    additional_info: str | None = Field(
+        default=None,
+        max_length=1000
+    )
     @field_validator("name")
     @classmethod
     def validate_name(cls, value):

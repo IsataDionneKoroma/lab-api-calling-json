@@ -103,3 +103,118 @@ Path("outputs/client_handler_results.json").write_text(
 )
 
 print("Client handler results saved")
+
+
+print("\nTesting defensive client request handling:")
+
+defensive_results = {}
+
+expected_keys = {
+    "success",
+    "data",
+    "error_type",
+    "errors"
+}
+
+
+def check_processing_failure(result):
+    assert set(result.keys()) == expected_keys
+    assert result["success"] is False
+    assert result["data"] is None
+    assert result["error_type"] == "processing_error"
+    assert len(result["errors"]) > 0
+    assert result["errors"][0]["message"]
+
+
+response_cases = {
+    "missing_choices": SimpleNamespace(),
+    "empty_choices": SimpleNamespace(choices=[]),
+    "missing_message": SimpleNamespace(
+        choices=[SimpleNamespace()]
+    ),
+    "invalid_content_type": SimpleNamespace(
+        choices=[
+            SimpleNamespace(
+                message=SimpleNamespace(content=123),
+                finish_reason="stop"
+            )
+        ]
+    ),
+    "empty_content": SimpleNamespace(
+        choices=[
+            SimpleNamespace(
+                message=SimpleNamespace(content=""),
+                finish_reason="stop"
+            )
+        ]
+    )
+}
+
+
+for label, response in response_cases.items():
+    defensive_client = Mock()
+
+    defensive_client.chat.completions.create.return_value = response
+
+    result = handle_client_request(payload, defensive_client)
+
+    check_processing_failure(result)
+
+    defensive_client.chat.completions.create.assert_called_once()
+
+    defensive_results[label] = result
+
+    print(f"PASS: {label} handled with consistent response")
+
+
+# Test that provider details are not exposed
+private_detail = "SIMULATED_PRIVATE_PROVIDER_DETAIL"
+
+defensive_client = Mock()
+
+defensive_client.chat.completions.create.side_effect = OpenAIError(
+    private_detail
+)
+
+result = handle_client_request(payload, defensive_client)
+
+check_processing_failure(result)
+
+assert private_detail not in json.dumps(result)
+
+assert result["errors"][0]["message"] == (
+    "The AI service request failed. "
+    "Please try again later or contact support."
+)
+
+defensive_results["provider_error"] = result
+
+print("PASS: Sensitive provider details not exposed")
+
+
+# Test that internal runtime details are not exposed
+defensive_client = Mock()
+
+defensive_client.chat.completions.create.side_effect = RuntimeError(
+    "SIMULATED_INTERNAL_CONFIGURATION_DETAIL"
+)
+
+result = handle_client_request(payload, defensive_client)
+
+check_processing_failure(result)
+
+assert "SIMULATED_INTERNAL_CONFIGURATION_DETAIL" not in json.dumps(result)
+
+defensive_results["runtime_error"] = result
+
+print("PASS: Internal runtime details not exposed")
+
+
+# Save additional test evidence
+Path("outputs/client_defensive_results.json").write_text(
+    json.dumps(defensive_results, indent=2),
+    encoding="utf-8"
+)
+
+print("Defensive client handler results saved.")
+print("All defensive client handler tests passed.")

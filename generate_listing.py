@@ -42,14 +42,30 @@ def generate_product_listing(
         max_completion_tokens=800
     )
 
-    content = response.choices[0].message.content
+    choices = getattr(response, "choices", None)
 
-    if response.choices[0].finish_reason != "stop":
+    if not isinstance(choices, (list, tuple)) or not choices:
+        raise RuntimeError("API response contains no valid choices")
+
+    choice = choices[0]
+    message = getattr(choice, "message", None)
+
+    if message is None or not hasattr(message, "content"):
+        raise RuntimeError("API response is missing message content")
+
+    if getattr(choice, "finish_reason", None) != "stop":
         raise RuntimeError("API response was incomplete")
 
-    if not content:
+    content = message.content
+
+    if content is None:
         raise ValueError("Empty API response")
 
+    if not isinstance(content, str):
+        raise RuntimeError("API response content has an invalid type")
+
+    if not content.strip():
+        raise ValueError("Empty API response")
     listing = ProductListing.model_validate_json(content)
 
     return listing

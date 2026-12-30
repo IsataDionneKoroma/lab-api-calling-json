@@ -46,7 +46,7 @@
     "error_type": "processing_error",
     "errors": [
       {
-        "message": "OpenAIError"
+        "message": "The AI service request failed. Please try again later or contact support."
       }
     ]
   }

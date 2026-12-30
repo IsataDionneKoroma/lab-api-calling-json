@@ -8,7 +8,10 @@ from validate_json import load_and_validate_json
 from generate_listing import generate_product_listing
 
 
-product = load_and_validate_json("data/valid_product.json")
+validation_result = load_and_validate_json("data/valid_product.json")
+assert validation_result["success"] is True
+
+product = validation_result["data"]
 assert product is not None
 
 client = Mock()
@@ -87,3 +90,72 @@ except ValueError:
     print("PASS: Empty API response rejected")
 else:
     raise AssertionError("Empty response was accepted")
+
+
+print("\nTesting unexpected API response structures:")
+
+response_cases = [
+    (
+        "Missing choices",
+        SimpleNamespace(),
+        RuntimeError
+    ),
+    (
+        "Empty choices",
+        SimpleNamespace(choices=[]),
+        RuntimeError
+    ),
+    (
+        "Missing message",
+        SimpleNamespace(choices=[SimpleNamespace()]),
+        RuntimeError
+    ),
+    (
+        "Missing content",
+        SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(),
+                    finish_reason="stop"
+                )
+            ]
+        ),
+        RuntimeError
+    ),
+    (
+        "Invalid content type",
+        mock_response(123),
+        RuntimeError
+    ),
+    (
+        "Incomplete response",
+        mock_response("{}", finish_reason="length"),
+        RuntimeError
+    ),
+    (
+        "Whitespace-only content",
+        mock_response("   "),
+        ValueError
+    ),
+    (
+        "Null content",
+        mock_response(None),
+        ValueError
+    )
+]
+
+for label, response, expected_error in response_cases:
+    client.chat.completions.create.return_value = response
+
+    try:
+        generate_product_listing(client, product)
+
+    except expected_error as error:
+        print(f"PASS: {label} rejected")
+        print(f"  {error}")
+
+    else:
+        raise AssertionError(f"FAIL: {label} was accepted")
+
+
+print("All defensive API response tests passed.")
